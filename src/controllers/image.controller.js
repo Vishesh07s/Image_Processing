@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import { projectRoot } from "../utils/path.js";
 import imageQueue from "../queues/image.queue.js";
+import { all } from "axios";
 
 const getImages = async (req, res) => {
   const result = await pool.query("SELECT * FROM images");
@@ -97,6 +98,28 @@ const getJobStatus = async (req, res) => {
 
 const processImage = async (req, res) => {
   const imageId = req.params.id;
+  const { width = 500, height = 324, fit = "cover" } = req.body ?? {}; //destructuring used, if user doesnt provide dimesnsion , default dimensions 500*324
+  //height and width input validation
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > 8000 ||
+    height > 8000
+  ) {
+    return res.status(400).json({
+      message: "Width and height must be integers between 1 and 8000",
+    });
+  }
+  //FIT VALIDATION
+  const allowedFits = ["cover", "contain", "fill", "inside", "outside"];
+  if (!allowedFits.includes(fit)) {
+    return res.status(400).json({
+      message: "Invalid fit strategy",
+      allowedFits: allowedFits,
+    });
+  }
   const result = await pool.query("SELECT id FROM images WHERE id = $1", [
     imageId,
   ]);
@@ -105,8 +128,14 @@ const processImage = async (req, res) => {
       message: "Image not found",
     });
   }
-  const job = await imageQueue.add("resize-image", { imageId }); //resize image is job name
+  const job = await imageQueue.add("resize-image", {
+    imageId,
+    width,
+    height,
+    fit,
+  }); //resize image is job name & imageId,width,height can be accessed using job.data
   return res.status(202).json({
+    //202 -> requested accepted but processing pending or ongoing
     message: "Image processing queued successfully",
     data: {
       imageId: imageId,
@@ -115,4 +144,11 @@ const processImage = async (req, res) => {
   });
 };
 
-export { getImages, getImagesById, createImage, deleteImage, getJobStatus };
+export {
+  getImages,
+  getImagesById,
+  createImage,
+  deleteImage,
+  getJobStatus,
+  processImage,
+};

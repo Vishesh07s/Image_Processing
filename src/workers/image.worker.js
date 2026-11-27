@@ -8,7 +8,13 @@ import pool from "../config/db.js";
 const worker = new Worker(
   "image-processing",
   async (job) => {
-    const { imageId } = job.data;
+    const {
+      imageId,
+      width = 500,
+      height = 324,
+      fit = "cover",
+      format = "jpeg",
+    } = job.data;
 
     await job.updateProgress(0);
 
@@ -36,15 +42,25 @@ const worker = new Worker(
       const inputPath = path.join(uploadsPath, image.filename);
       //this path will be used by sharp for img manipulation
 
-      const outputPath = path.join(processedPath, `image-${image.id}.jpg`);
+      const extension = format === "jpeg" ? "jpg" : format;
+      const outputPath = path.join(
+        processedPath,
+        `image-${image.id}.${extension}`,
+      );
       //this path will store resized image after sharp has done its work
       console.log("Starting Sharp:", inputPath, "->", outputPath);
 
-      await sharp(inputPath)
-        .resize(500, 324, { fit: "cover" })
-        .jpeg({ quality: 80 })
-        .toFile(outputPath);
+      let pipeline = sharp(inputPath).resize(width, height, { fit: fit });
+      if (format === "jpeg") {
+        pipeline = pipeline.flatten({
+          background: "#ffffff",
+        });
+      } //flatten is used when we convert from PNG,WEBP to JPEG and PNG,WEBP images have tranparent BG
+
+      await pipeline.toFormat(format).toFile(outputPath); //.toFile triggers sharp procesing
+
       await job.updateProgress(75);
+
       console.log("Sharp processing finished");
       await pool.query("UPDATE images SET processed_path = $1 WHERE id = $2", [
         outputPath,

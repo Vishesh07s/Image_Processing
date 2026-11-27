@@ -6,7 +6,7 @@ import {
   getImagesById,
   createImage,
   deleteImage,
-  getJobStatus,
+  processImage,
 } from "../controllers/image.controller.js";
 const router = express.Router();
 const upload = multer({
@@ -31,5 +31,6 @@ router.get("/:id", getImagesById);
 //upload.single("image") returns a middleware that handles file upload
 router.post("/", upload.single("image"), createImage);
 router.delete("/:id", deleteImage);
-router.get("/jobs/:id", getJobStatus);
+router.post("/:id/process", processImage);
+
 export default router;
