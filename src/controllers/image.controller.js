@@ -189,6 +189,43 @@ const processImage = async (req, res) => {
   });
 };
 
+const downloadImage = async (req, res) => {
+  const id = req.params.id;
+
+  const result = await pool.query("SELECT * FROM images WHERE id = $1", [id]);
+
+  if (result.rows.length === 0) {
+    return res.status(404).json({
+      message: "Image not found",
+    });
+  }
+  const image = result.rows[0];
+  if (image.status !== "completed" || !image.processed_path) {
+    return res.status(409).json({
+      message: "Processed image is not available",
+    });
+  }
+  return res.download(image.processed_path);
+};
+
+const previewImage = async (req, res) => {
+  const id = req.params.id;
+
+  const result = await pool.query("SELECT * FROM images WHERE id = $1", [id]);
+  if (result.rows.length === 0) {
+    return res.status(404).json({
+      message: "Image not found",
+    });
+  }
+  const image = result.rows[0];
+  if (image.status != "completed" || !image.processed_path) {
+    return res.status(409).json({
+      message: "Processed image is not available",
+    });
+  }
+  return res.sendFile(image.processed_path);
+};
+
 export {
   getImages,
   getImagesById,
@@ -196,4 +233,6 @@ export {
   deleteImage,
   getJobStatus,
   processImage,
+  downloadImage,
+  previewImage,
 };

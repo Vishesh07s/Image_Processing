@@ -7,6 +7,8 @@ import {
   createImage,
   deleteImage,
   processImage,
+  downloadImage,
+  previewImage,
 } from "../controllers/image.controller.js";
 const router = express.Router();
 const upload = multer({
@@ -32,5 +34,8 @@ router.get("/:id", getImagesById);
 router.post("/", upload.single("image"), createImage);
 router.delete("/:id", deleteImage);
 router.post("/:id/process", processImage);
+
+router.get("/:id/download", downloadImage); //used for downlading
+router.get("/:id/preview", previewImage);
 
 export default router;
