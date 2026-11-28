@@ -14,7 +14,24 @@ const worker = new Worker(
       height = 324,
       fit = "cover",
       format = "jpeg",
+      compression = "medium",
     } = job.data;
+
+    const qualityMap = {
+      low: 90,
+      medium: 75,
+      high: 50,
+    };
+
+    const pngCompressionMap = {
+      //png supports lossless compression so we will use compressionlevel for png
+      low: 3,
+      medium: 6,
+      high: 9,
+    };
+
+    console.log("Job data:", job.data);
+    console.log("Received format:", format);
 
     await job.updateProgress(0);
 
@@ -56,16 +73,26 @@ const worker = new Worker(
           background: "#ffffff",
         });
       } //flatten is used when we convert from PNG,WEBP to JPEG and PNG,WEBP images have tranparent BG
+      const options =
+        format === "png"
+          ? { compressionLevel: pngCompressionMap[compression] }
+          : { quality: qualityMap[compression] };
 
-      await pipeline.toFormat(format).toFile(outputPath); //.toFile triggers sharp procesing
+      const info = await pipeline.toFormat(format, options).toFile(outputPath); //.toFile triggers sharp processing
+      console.log(info);
 
       await job.updateProgress(75);
 
       console.log("Sharp processing finished");
-      await pool.query("UPDATE images SET processed_path = $1 WHERE id = $2", [
-        outputPath,
-        image.id, //adding output image path to processedpath column
-      ]);
+      await pool.query(
+        "UPDATE images SET processed_path = $1, processed_size = $2 WHERE id = $3",
+        [
+          outputPath,
+          info.size,
+          image.id,
+          //adding output image path to processedpath column
+        ],
+      );
       await pool.query("UPDATE images SET status = 'completed' WHERE id = $1", [
         imageId,
       ]);

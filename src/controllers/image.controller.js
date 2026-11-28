@@ -16,15 +16,32 @@ const getImages = async (req, res) => {
 
 const getImagesById = async (req, res) => {
   const id = req.params.id;
+  let analytics = null;
+
   const result = await pool.query("SELECT * FROM images WHERE id=$1", [id]);
   if (result.rows.length === 0) {
     return res.status(404).json({
       message: "Image Not Found",
     });
   }
+  const image = result.rows[0];
+  if (image.processed_size != null && image.status === "completed") {
+    const originalSize = Number(image.size);
+    const processedSize = Number(image.processed_size);
+    const savedBytes = originalSize - processedSize;
+    const reductionPercentage = (savedBytes / originalSize) * 100;
+
+    analytics = {
+      originalSize,
+      processedSize,
+      savedBytes,
+      reductionPercentage: Number(reductionPercentage.toFixed(2)),
+    };
+  }
   res.json({
     message: "Image found",
-    data: result.rows[0],
+    data: image,
+    analytics,
   });
 };
 
@@ -97,8 +114,16 @@ const getJobStatus = async (req, res) => {
 };
 
 const processImage = async (req, res) => {
+  console.log("Request Body:", req.body);
+  console.log("Requested format:", req.body.format);
   const imageId = req.params.id;
-  const { width = 500, height = 324, fit = "cover" } = req.body ?? {}; //destructuring used, if user doesnt provide dimesnsion , default dimensions 500*324
+  const {
+    width = 500,
+    height = 324,
+    fit = "cover",
+    format = "jpeg",
+    compression = "medium",
+  } = req.body ?? {}; //destructuring used, if user doesnt provide dimesnsion , default dimensions 500*324
   //height and width input validation
   if (
     !Number.isInteger(width) ||
@@ -120,6 +145,24 @@ const processImage = async (req, res) => {
       allowedFits: allowedFits,
     });
   }
+
+  //FORMAT VALIDATION
+  const allowedFormats = ["jpeg", "png", "webp"];
+  if (!allowedFormats.includes(format)) {
+    return res.status(400).json({
+      message: "Invalid output format",
+      allowedFormats: allowedFormats,
+    });
+  }
+  // COMPRESSION VALIDATION
+  const allowedCompressions = ["low", "medium", "high"];
+
+  if (!allowedCompressions.includes(compression)) {
+    return res.status(400).json({
+      message: "Invalid compression level",
+      allowedCompressions,
+    });
+  }
   const result = await pool.query("SELECT id FROM images WHERE id = $1", [
     imageId,
   ]);
@@ -133,6 +176,8 @@ const processImage = async (req, res) => {
     width,
     height,
     fit,
+    format,
+    compression,
   }); //resize image is job name & imageId,width,height can be accessed using job.data
   return res.status(202).json({
     //202 -> requested accepted but processing pending or ongoing
